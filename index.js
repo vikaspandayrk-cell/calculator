@@ -1,104 +1,101 @@
-let expression = "";
+let expression = '', answered = false;
 const mainDisplay = document.getElementById('main-display');
 const upperDisplay = document.getElementById('upper-display');
+const display = document.querySelector('.display');
+const readable = s => s.replaceAll('*','×').replaceAll('/','÷');
 
-// 1. Update UI 
-const updateDisplay = () => {
-    // Show '0' if empty, else format symbols for users
-    mainDisplay.innerText = expression === "" ? "0" : 
-        expression.replace(/\*\*/g, '^').replace(/\*/g, '×').replace(/\//g, '÷');
-    
-    // Auto-scroll the display container to the right for long values
-    const displayContainer = document.querySelector('.display');
-    displayContainer.scrollLeft = displayContainer.scrollWidth;
-};
-
-// 2. Insert Values 
-const insert = (val) => {
-    // Basic validation: prevent starting with an operator except minus or dot
-    if (expression === "" && isNaN(val) && val !== '.' && val !== '-') return;
-    
-    // Prevent double decimals in a single number
-    if (val === '.') {
-        const parts = expression.split(/[\+\-\*\/]/);
-        if (parts[parts.length - 1].includes('.')) return;
+function paint() {
+  mainDisplay.textContent = readable(expression) || '0';
+  display.scrollLeft = display.scrollWidth;
+}
+function clearAll(){
+  expression = '';
+  upperDisplay.textContent = '';
+  answered = false;
+  paint();
+}
+function deleteLast(){
+  expression = expression.slice(0,-1);
+  answered = false;
+  paint();
+}
+function insert(value) {
+  const ch = value === '**' ? '^' : value;
+  if (!/^[0-9.+*/^-]$/.test(ch)) return;
+  if (answered && /[\d.]/.test(ch)) clearAll();
+  answered = false;
+  if (expression.length >= 140) return;
+  if (/^[+*/^-]$/.test(ch)) {
+    if (!expression && ch !== '-') return;
+    if (/[+*/^-]$/.test(expression)) {
+      if (expression === '-') return;
+      if (ch !== '-' || expression.endsWith('-')) {
+        expression = expression.replace(/[+*/^-]+$/, '');
+        if (!expression && ch !== '-') return;
+      }
     }
+  }
+  if (ch === '.') {
+    const part = expression.split(/[+*/^-]/).pop();
+    if (part.includes('.') || part.includes('e')) return;
+    if (!part) expression += '0';
+  }
+  expression += ch;
+  paint();
+}
 
-    expression += val;
-    updateDisplay();
-};
-
-// 3. Clear Screen 
-const clearAll = () => {
-    expression = "";
-    upperDisplay.innerText = "";
-    updateDisplay();
-};
-
-// 4. Backspace/Delete 
-const deleteLast = () => {
-    expression = expression.toString().slice(0, -1);
-    updateDisplay();
-};
-
-// 5. Square Root Logic 
-const calcSqrt = () => {
-    if (expression === "") return;
-    try {
-        const result = Math.sqrt(eval(sanitize(expression)));
-        upperDisplay.innerText = `√(${expression})`;
-        expression = formatResult(result);
-        updateDisplay();
-    } catch (e) {
-        handleError();
+// Parse decimal numbers and operators directly, with right-associative powers.
+function evaluateMath(input) {
+  let i = 0;
+  function power() {
+    if (input[i] === '-') {i++; return -power();}
+    const number = input.slice(i).match(/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i);
+    if (!number) throw Error('Check expression');
+    i += number[0].length;
+    const base = Number(number[0]);
+    if (input[i] === '^') { i++; return base ** power(); }
+    return base;
+  }
+  function product(){
+    let v = power();
+    while (input[i] === '*' || input[i] === '/') {
+      const op = input[i++], factor = power();
+      if (op === '/' && factor === 0) throw Error('Cannot divide by zero');
+      v = op === '*' ? v * factor : v / factor;
     }
-};
-
-// 6. Sanitization Logic 
-// This fixes zeros bigeners problem
-const sanitize = (str) => str.replace(/\b0+(?=\d)/g, '');
-
-// 7. Format Result (
-// Handles long decimals and converts to string
-const formatResult = (res) => {
-    if (!Number.isInteger(res)) {
-        return parseFloat(res.toFixed(10)).toString();
-    }
-    return res.toString();
-};
-
-// 8. Main Calculation 
-const calculate = () => {
-    try {
-        if (expression === "") return;
-
-        // Clean the expression 
-        const cleanExpression = sanitize(expression);
-        let result = eval(cleanExpression);
-
-        upperDisplay.innerText = expression.replace(/\*\*/g, '^') + " =";
-        expression = formatResult(result);
-        updateDisplay();
-    } catch (e) {
-        handleError();
-    }
-};
-
-// 9. Error Handler 
-const handleError = () => {
-    mainDisplay.innerText = "Syntax Error";
-    expression = "";
-    setTimeout(updateDisplay, 1500);
-};
-
-// Bonus: Keyboard Support 
-window.addEventListener('keydown', (e) => {
-    if (e.key >= 0 && e.key <= 9) insert(e.key);
-    if (e.key === '+') insert('+');
-    if (e.key === '-') insert('-');
-    if (e.key === '*') insert('*');
-    if (e.key === '/') insert('/');
-    if (e.key === 'Enter' || e.key === '=') calculate();
-    if (e.key === 'Backspace') deleteLast();
-    if (e.key === 'Escape') clearAll();
+    return v;
+  }
+  let result = product();
+  while (i < input.length) {
+    const sign = input[i++];
+    if (sign !== '+' && sign !== '-') throw Error('Check expression');
+    result += (sign === '+' ? 1 : -1) * product();
+  }
+  return result;
+}
+function calculate(root = false) {
+  if (!expression) return;
+  try {
+    let value = evaluateMath(expression);
+    if (root && value < 0) throw Error('Negative square root');
+    if (root) value = Math.sqrt(value);
+    if (!Number.isFinite(value)) throw Error('Out of range');
+    upperDisplay.textContent = (root ? '√(' + readable(expression) + ')' : readable(expression)) + ' =';
+    expression = String(Number(value.toPrecision(15)));
+    answered = true;
+    paint();
+  } catch (err) {
+    upperDisplay.textContent = err.message;
+    answered = true;
+  }
+}
+function calcSqrt(){calculate(true);}
+window.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (/^[0-9.+*/^-]$/.test(e.key)) insert(e.key);
+  else if (e.key==='Enter' || e.key==='=') calculate();
+  else if (e.key==='Backspace') deleteLast();
+  else if (e.key==='Escape') clearAll();
+  else return;
+  e.preventDefault();
 });

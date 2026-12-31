@@ -89,3 +89,7 @@ button:active {
     box-shadow: 0 10px 20px rgba(52, 199, 89, 0.3);
 }
 .btn-equal:hover { background: #30b350; }
+body{height:auto;min-height:100svh;box-sizing:border-box;padding:12px}
+.calculator-card{min-width:0;max-width:100%;width:400px;box-sizing:border-box}
+#upper-display{color:#b5c3d6}
+@media(max-width:420px),(max-height:640px){.calculator-card{padding:16px}.buttons-grid{gap:9px}button{height:clamp(42px,10svh,64px)}.display{min-height:68px;padding:12px;margin-bottom:15px}}
